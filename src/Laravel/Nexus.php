@@ -28,6 +28,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static \Inverge\Nexus\Resource\LiveActivities liveActivities()
  * @method static \Inverge\Nexus\Messaging\Messaging messaging()
  * @method static \Inverge\Nexus\PushAuth\PushAuth pushAuth()
+ * @method static \Inverge\Nexus\LiveChat\LiveChat liveChat(?string $identitySecret = null, ?string $serverKey = null)
  *
  * @see \Inverge\Nexus\NexusClient
  */

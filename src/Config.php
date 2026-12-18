@@ -16,6 +16,8 @@ final class Config
      * @param array<string, string> $defaultHeaders extra headers sent on every request
      * @param Services|null         $services       per-service switches; null = read the
      *                                              `NEXUS_*_ENABLED` environment variables
+     * @param string|null           $liveChatIdentitySecret signs Live Chat user ids; null = NEXUS_LIVE_CHAT_IDENTITY_SECRET
+     * @param string|null           $liveChatServerKey      a separate key with Live Chat server access; null = NEXUS_LIVE_CHAT_SERVER_KEY
      */
     public function __construct(
         public readonly string $apiKey,
@@ -23,6 +25,8 @@ final class Config
         public readonly float $timeout = 10.0,
         public readonly array $defaultHeaders = [],
         public readonly ?Services $services = null,
+        public readonly ?string $liveChatIdentitySecret = null,
+        public readonly ?string $liveChatServerKey = null,
     ) {
         if (trim($apiKey) === '') {
             throw new \InvalidArgumentException('A Nexus API key is required (nxs_...).');
@@ -33,7 +37,7 @@ final class Config
      * `services` switches products off, e.g. `['push' => false]` (unset = from the
      * environment); `enabled => false` turns everything off.
      *
-     * @param array{base_url?:string,baseUrl?:string,timeout?:float|int,headers?:array<string,string>,default_headers?:array<string,string>,services?:array<string,mixed>|Services,enabled?:bool} $options
+     * @param array{base_url?:string,baseUrl?:string,timeout?:float|int,headers?:array<string,string>,default_headers?:array<string,string>,services?:array<string,mixed>|Services,enabled?:bool,live_chat?:array{identity_secret?:string|null,server_key?:string|null}} $options
      */
     public static function fromArray(string $apiKey, array $options = []): self
     {
@@ -48,7 +52,14 @@ final class Config
             timeout: (float) ($options['timeout'] ?? 10.0),
             defaultHeaders: $options['headers'] ?? $options['default_headers'] ?? [],
             services: $services instanceof Services ? $services : null,
+            liveChatIdentitySecret: self::nonEmpty($options['live_chat']['identity_secret'] ?? null),
+            liveChatServerKey: self::nonEmpty($options['live_chat']['server_key'] ?? null),
         );
+    }
+
+    private static function nonEmpty(mixed $value): ?string
+    {
+        return is_string($value) && trim($value) !== '' ? $value : null;
     }
 
     /** The effective switches: the explicit ones, else the environment's (read once). */

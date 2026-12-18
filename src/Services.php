@@ -38,6 +38,7 @@ final class Services
     public const DOCSTORE = 'docstore';
     public const MESSAGING = 'messaging';
     public const PUSH_AUTH = 'push_auth';
+    public const LIVE_CHAT = 'live_chat';
 
     /** Service → the environment variable that switches it. */
     public const ENV = [
@@ -58,6 +59,7 @@ final class Services
         self::DOCSTORE => 'NEXUS_DOCSTORE_ENABLED',
         self::MESSAGING => 'NEXUS_MESSAGING_ENABLED',
         self::PUSH_AUTH => 'NEXUS_PUSH_AUTH_ENABLED',
+        self::LIVE_CHAT => 'NEXUS_LIVE_CHAT_ENABLED',
     ];
 
     /** The master switch. */
@@ -82,6 +84,7 @@ final class Services
         'docstore' => self::DOCSTORE,
         'messaging' => self::MESSAGING,
         'push-auth' => self::PUSH_AUTH,
+        'livechat' => self::LIVE_CHAT,
     ];
 
     /** @param array<string, bool> $disabled service => true for each one that's off */
