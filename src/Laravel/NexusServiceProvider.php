@@ -17,7 +17,10 @@ use Inverge\Nexus\Laravel\Notifications\NexusLiveActivityChannel;
 use Inverge\Nexus\Laravel\Notifications\NexusMessagingChannel;
 use Inverge\Nexus\Laravel\Notifications\NexusPushChannel;
 use Inverge\Nexus\Laravel\Notifications\NexusRealtimeChannel;
+use Inverge\Nexus\Laravel\LiveChat\LiveChatWidget;
+use Inverge\Nexus\Laravel\LiveChat\VerifyLiveChatWebhook;
 use Inverge\Nexus\Laravel\Telescope\TelescopeRegistrar;
+use Inverge\Nexus\LiveChat\LiveChat;
 use Inverge\Nexus\Telescope\Telescope;
 use Inverge\Nexus\Monolog\NexusLogHandler;
 use Inverge\Nexus\NexusClient;
@@ -32,6 +35,8 @@ use Monolog\Logger;
  * Bindings:
  *  - {@see NexusClient} / `nexus` — synchronous client (facade + type-hint)
  *  - `nexus.queue` — a client that delivers telemetry via the queue ({@see QueueDispatcher})
+ *  - {@see LiveChat} / `nexus.livechat` — Live Chat with the `nexus.live_chat` config;
+ *    `@nexusLiveChat` embeds the website widget, `nexus.livechat.webhook` verifies webhooks
  *
  * When `nexus.logging.enabled` is true it attaches {@see NexusLogHandler} to the
  * default log channel — forwarding logs to Nexus Logs and (via
@@ -52,6 +57,10 @@ final class NexusServiceProvider extends ServiceProvider
         });
 
         $this->app->alias(NexusClient::class, 'nexus');
+
+        $this->app->singleton(LiveChat::class, static fn (Application $app): LiveChat => $app->make(NexusClient::class)->liveChat());
+        $this->app->alias(LiveChat::class, 'nexus.livechat');
+        $this->app->singleton(LiveChatWidget::class, static fn (Application $app): LiveChatWidget => new LiveChatWidget($app, $app->make(LiveChat::class)));
 
         $this->app->singleton(Telescope::class, static function (Application $app): Telescope {
             /** @var array<string, mixed> $t */
@@ -108,6 +117,7 @@ final class NexusServiceProvider extends ServiceProvider
         $this->shareBillingSuspension();
         $this->registerNotificationChannel();
         $this->registerShieldMiddleware();
+        $this->registerLiveChat();
         $this->registerLogChannel();
         $this->attachLogHandler();
         $this->registerTelescope();
@@ -158,6 +168,25 @@ final class NexusServiceProvider extends ServiceProvider
     {
         if ($this->app->bound('router')) {
             $this->app->make('router')->aliasMiddleware('nexus.shield', Shield\VerifyShield::class);
+        }
+    }
+
+    /**
+     * `@nexusLiveChat` (the website widget, signed in as the current user) and
+     * the `nexus.livechat.webhook` route middleware.
+     */
+    private function registerLiveChat(): void
+    {
+        if ($this->app->bound('router')) {
+            $this->app->make('router')->aliasMiddleware('nexus.livechat.webhook', VerifyLiveChatWebhook::class);
+        }
+        try {
+            if ($this->app->bound('blade.compiler')) {
+                $this->app->make('blade.compiler')->directive('nexusLiveChat', static fn (string $expression): string =>
+                    '<?php echo app(\\' . LiveChatWidget::class . '::class)->render(' . ($expression === '' ? '[]' : $expression) . '); ?>');
+            }
+        } catch (\Throwable) {
+            // best-effort — never break app boot over a Blade directive
         }
     }
 
@@ -304,7 +333,14 @@ final class NexusServiceProvider extends ServiceProvider
             timeout: (float) ($c['timeout'] ?? 10.0),
             // From config (not getenv) so `php artisan config:cache` keeps working.
             services: Services::fromArray((array) ($c['services'] ?? []), $c['enabled'] ?? true),
+            liveChatIdentitySecret: self::nonEmpty($c['live_chat']['identity_secret'] ?? null),
+            liveChatServerKey: self::nonEmpty($c['live_chat']['server_key'] ?? null),
         );
+    }
+
+    private static function nonEmpty(mixed $value): ?string
+    {
+        return is_string($value) && trim($value) !== '' ? $value : null;
     }
 
     private static function level(string $name): Level
@@ -325,6 +361,6 @@ final class NexusServiceProvider extends ServiceProvider
     /** @return array<int, string> */
     public function provides(): array
     {
-        return [NexusClient::class, 'nexus', 'nexus.queue', SyncDispatcher::class, Telescope::class, 'nexus.telescope'];
+        return [NexusClient::class, 'nexus', 'nexus.queue', SyncDispatcher::class, Telescope::class, 'nexus.telescope', LiveChat::class, 'nexus.livechat', LiveChatWidget::class];
     }
 }

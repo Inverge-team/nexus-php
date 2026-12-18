@@ -40,6 +40,7 @@ return [
         'telescope' => env('NEXUS_TELESCOPE_ENABLED', true),
         'messaging' => env('NEXUS_MESSAGING_ENABLED', true),
         'push_auth' => env('NEXUS_PUSH_AUTH_ENABLED', true),
+        'live_chat' => env('NEXUS_LIVE_CHAT_ENABLED', true),
     ],
 
     /*
@@ -209,5 +210,31 @@ return [
     'shield' => [
         'url' => env('NEXUS_SHIELD_URL'),
         'fail_closed' => (bool) env('NEXUS_SHIELD_FAIL_CLOSED', false),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Live Chat
+    |--------------------------------------------------------------------------
+    | `widget_key`       the website widget to embed with @nexusLiveChat (lcw_…,
+    |                    Live Chat → Widgets).
+    | `identity_secret`  signs your users' ids so the chat knows who is signed in
+    |                    (Live Chat → Security & apps). Without it every visitor
+    |                    chats anonymously. Never expose it to a browser or app.
+    | `server_key`       an API key with the "Live Chat — server access" grant,
+    |                    when it isn't NEXUS_API_KEY (sessions, conversations
+    |                    between users, erasure). Server keys only.
+    | `webhook_secret`   the `whsec_…` secret of the Messaging webhook endpoint
+    |                    that receives Live Chat events — checked by the
+    |                    `nexus.livechat.webhook` route middleware.
+    | `user_id_prefix`   prepended to your user's id (e.g. "client:") so ids from
+    |                    different user tables never collide in one chat.
+    */
+    'live_chat' => [
+        'widget_key' => env('NEXUS_LIVE_CHAT_WIDGET_KEY'),
+        'identity_secret' => env('NEXUS_LIVE_CHAT_IDENTITY_SECRET'),
+        'server_key' => env('NEXUS_LIVE_CHAT_SERVER_KEY'),
+        'webhook_secret' => env('NEXUS_LIVE_CHAT_WEBHOOK_SECRET'),
+        'user_id_prefix' => env('NEXUS_LIVE_CHAT_USER_ID_PREFIX', ''),
     ],
 ];

@@ -12,6 +12,7 @@ use Inverge\Nexus\Exception\BillingSuspendedException;
 use Inverge\Nexus\Http\BillingSuspension;
 use Inverge\Nexus\Http\CurlTransport;
 use Inverge\Nexus\Http\SyncDispatcher;
+use Inverge\Nexus\LiveChat\LiveChat;
 use Inverge\Nexus\Messaging\Messaging;
 use Inverge\Nexus\PushAuth\PushAuth;
 use Inverge\Nexus\Resource\Errors;
@@ -214,6 +215,27 @@ final class NexusClient
     public function messaging(): Messaging
     {
         return $this->messaging ??= new Messaging($this->syncDispatcher, fn (): bool => $this->enabled(Services::MESSAGING));
+    }
+
+    /**
+     * Live Chat — verified identities and the website widget for your users,
+     * and (with an API key granted Live Chat server access) sessions,
+     * conversations between users, system messages, sign-out and erasure.
+     * Always synchronous.
+     *
+     * @param string|null $identitySecret defaults to the config's, then NEXUS_LIVE_CHAT_IDENTITY_SECRET
+     * @param string|null $serverKey      a separate key with Live Chat server access; defaults to the
+     *                                    config's, then NEXUS_LIVE_CHAT_SERVER_KEY, else this client's key
+     */
+    public function liveChat(?string $identitySecret = null, ?string $serverKey = null): LiveChat
+    {
+        return new LiveChat(
+            $this->syncDispatcher,
+            fn (): bool => $this->enabled(Services::LIVE_CHAT),
+            $identitySecret ?? $this->config->liveChatIdentitySecret ?? (getenv(LiveChat::IDENTITY_SECRET_ENV) ?: null),
+            $serverKey ?? $this->config->liveChatServerKey ?? (getenv(LiveChat::SERVER_KEY_ENV) ?: null),
+            $this->config->baseUrl,
+        );
     }
 
     /**

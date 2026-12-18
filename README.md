@@ -33,6 +33,7 @@ reference live on the documentation site:
 - **[Telescope](https://docs.inverge.net/products/telescope/php)** — request-journey tracing for requests, jobs, commands and
   scheduled tasks, with N+1, duplicate and slow queries flagged.
 - **[Messaging](https://docs.inverge.net/sdks/php/reference/messaging)** — send on WhatsApp and Telegram (and SMS), track delivery, and run OTP verifications (also as a Laravel notification channel).
+- **[Live Chat](https://docs.inverge.net/sdks/php/reference/live-chat)** — signed-in users and the website widget (`@nexusLiveChat` in Laravel), conversations between your users, system messages, erasure and webhook verification.
 - **[DocStore](https://docs.inverge.net/sdks/php/reference/docstore)** — the document database: queries, transactions, history, change stream and webhook verification.
 
 ## Links
