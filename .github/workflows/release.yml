@@ -1,0 +1,62 @@
+name: Release
+
+# Merging dev into main releases whatever version src/Version.php declares:
+# the tests run, then the bare tag (e.g. 1.12.0) and a GitHub Release are
+# created, and Packagist publishes the tag. Bump with
+# `tools/release.sh patch|minor|major` on dev.
+#
+# Package changes WITHOUT a version bump fail this run (tools/release_check.sh)
+# — and the Release check on the pull request — instead of finishing green
+# with nothing published. Docs / CI / test-only merges pass with nothing to do.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write        # the tag and the GitHub Release
+
+jobs:
+  release:
+    name: Test, tag and release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Would this merge publish what it changes?
+        id: check
+        run: tools/release_check.sh "$GITHUB_SHA"
+
+      - uses: shivammathur/setup-php@v2
+        if: steps.check.outputs.result == 'release'
+        with:
+          php-version: "8.3"
+          coverage: none
+
+      - name: Test
+        if: steps.check.outputs.result == 'release'
+        run: |
+          composer install --no-interaction --no-progress
+          vendor/bin/phpunit
+
+      - name: Tag and create the GitHub Release
+        if: steps.check.outputs.result == 'release'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$VERSION" -m "Nexus PHP SDK $VERSION"
+          git push origin "refs/tags/$VERSION"
+          # The section of CHANGELOG.md for this version.
+          awk -v v="## [$VERSION]" 'index($0, v) == 1 {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > release-notes.md
+          gh release create "$VERSION" --title "Nexus PHP SDK $VERSION" --notes-file release-notes.md
+          echo "::notice::Tagged $VERSION — Packagist publishes it from the tag."
