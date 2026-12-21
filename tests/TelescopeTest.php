@@ -192,6 +192,54 @@ final class TelescopeTest extends TestCase
         $this->assertCount(2, $t->requests);
     }
 
+    public function testAnIgnoredRequestDropsTheWorkItRanAndReportsTheTraceItQueued(): void
+    {
+        $t = new FakeTransport(new ApiResponse(202, json_encode(['written' => 1, 'config' => ['enabled' => true, 'ignoredTraces' => true]])));
+        $tel = $this->telescope($t, ['ignore_statuses' => ['200']]);
+
+        // Learn the config; a kept request carries the sync job that ran inside it.
+        $tel->start('request', ['uri' => '/missing']);
+        $tel->start('job', ['name' => 'SyncJob']);
+        $tel->query('select 1', [], 0.1, 'mysql');
+        $tel->finish([], 'processed');
+        $tel->finish(['responseStatus' => 404], '404');
+        $this->assertCount(1, $t->requests);
+        $this->assertSame(['job', 'request'], array_column($t->requests[0]['json']['batches'], 'type'));
+
+        // Ignored: the sync job goes with it, and the trace its queued job joins is reported.
+        $tel->start('request', ['uri' => '/ok']);
+        $tel->start('job', ['name' => 'SyncJob']);
+        $queued = $tel->propagation('cccccccccccccccc');
+        $tel->query('select 1', [], 0.1, 'mysql');
+        $tel->finish([], 'processed');
+        $tel->finish(['responseStatus' => 200], '200');
+        $this->assertCount(2, $t->requests);
+        $this->assertSame([], $t->requests[1]['json']['batches']);
+        $this->assertSame([$queued['traceId']], $t->requests[1]['json']['ignoredTraces']);
+
+        // Nothing handed on: nothing to report, nothing sent.
+        $tel->start('request', ['uri' => '/ok']);
+        $tel->query('select 1', [], 0.1, 'mysql');
+        $tel->finish(['responseStatus' => 200], '200');
+        $this->assertCount(2, $t->requests);
+
+        // Joined an upstream trace: the caller's journey is not ours to drop.
+        $tel->start('request', ['uri' => '/ok'], ['traceparent' => '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01']);
+        $tel->propagation();
+        $tel->finish(['responseStatus' => 200], '200');
+        $this->assertCount(2, $t->requests);
+    }
+
+    public function testIgnoredTracesWaitForABackendThatAcceptsThem(): void
+    {
+        $t = new FakeTransport();
+        $tel = $this->telescope($t, ['ignore_statuses' => ['200']]);
+        $tel->start('request', ['uri' => '/ok']);
+        $tel->propagation();
+        $tel->finish(['responseStatus' => 200], '200');
+        $this->assertCount(0, $t->requests);
+    }
+
     public function testIgnoredPathsAndEntryCap(): void
     {
         $t = new FakeTransport();
