@@ -4,6 +4,17 @@ All notable changes to `inverge/nexus` are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [semantic versioning](https://semver.org/). Earlier releases are in the git tags.
 
+## [1.13.1] — 2026-12-21
+
+### Fixed — Telescope: an ignored response status drops everything the request did
+- A request dropped by `ignore_statuses` (or the console's list) now also
+  drops the units of work that ran inside it (sync jobs and their queries…),
+  which were sent as their own journeys before.
+- Jobs it queued run later on a worker, so the trace the request started is
+  reported to Nexus, which drops those jobs (and anything they recorded) as
+  they arrive. Sent only when the request handed its trace on, and only to a
+  backend that says it accepts it.
+
 ## [1.13.0] — 2026-12-19
 
 ### Added — Live Chat

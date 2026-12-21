@@ -37,11 +37,17 @@ final class Telescope
 {
     public const VERSION = '1.8.0';
 
+    /** Most finished units of work a request holds back until its own status is known. */
+    private const MAX_HELD = 50;
+
     /** @var list<Batch> */
     private array $stack = [];
 
     /** @var list<array<string, mixed>> finished batches waiting to be sent */
     private array $outbox = [];
+
+    /** @var list<string> traces started by an ignored request, waiting to be reported */
+    private array $ignoredTraces = [];
 
     private bool $sending = false;
 
@@ -240,12 +246,37 @@ final class Telescope
             if ($name !== null) {
                 $batch->name = $name;
             }
-            // An ignored response status drops the request with every entry,
-            // before anything leaves the app.
+            // An ignored response status drops the request with every entry and
+            // every unit of work that ran inside it, before anything leaves the
+            // app. Work it queued runs later elsewhere, so the trace it started
+            // is reported and Nexus drops that work as it arrives.
             $responseStatus = $batch->status ?? (isset($batch->content['responseStatus']) ? (string) $batch->content['responseStatus'] : null);
             $ignored = $batch->type === 'request' && $responseStatus !== null && $this->ignoresStatus($responseStatus);
-            if (!$ignored && $this->keep($batch)) {
-                $this->outbox[] = $batch->toArray();
+            $parent = $this->current();
+            if ($parent !== null && $batch->propagated) {
+                $parent->propagated = true;
+            }
+            if ($ignored) {
+                if ($batch->propagated && $batch->parentSpanId === null && ($this->remote->get()['ignoredTraces'] ?? false) === true) {
+                    $this->ignoredTraces[] = $batch->traceId;
+                }
+            } else {
+                $done = $batch->held;
+                if ($this->keep($batch)) {
+                    $done[] = $batch->toArray();
+                }
+                $request = $this->openRequest();
+                // Past the cap the request stops holding (memory stays bounded);
+                // that work is then sent whatever the request's status.
+                if ($request !== null && \count($request->held) + \count($done) <= self::MAX_HELD) {
+                    array_push($request->held, ...$done);
+                } else {
+                    if ($request !== null) {
+                        array_push($this->outbox, ...$request->held);
+                        $request->held = [];
+                    }
+                    array_push($this->outbox, ...$done);
+                }
             }
         } catch (\Throwable) {
             // never break the host app
@@ -253,6 +284,18 @@ final class Telescope
         if ($this->stack === [] || \count($this->outbox) >= 20) {
             $this->flush();
         }
+    }
+
+    /** The innermost request still being recorded, if any. */
+    private function openRequest(): ?Batch
+    {
+        for ($i = \count($this->stack) - 1; $i >= 0; $i--) {
+            if ($this->stack[$i]->type === 'request') {
+                return $this->stack[$i];
+            }
+        }
+
+        return null;
     }
 
     /** Close every open unit of work (e.g. a fatal error ended the process). */
@@ -444,8 +487,12 @@ final class Telescope
     public function traceparent(?string $spanId = null): ?string
     {
         $batch = $this->current();
+        if ($batch === null) {
+            return null;
+        }
+        $batch->propagated = true;
 
-        return $batch ? TraceContext::format($batch->traceId, $spanId ?? $batch->currentSpan()) : null;
+        return TraceContext::format($batch->traceId, $spanId ?? $batch->currentSpan());
     }
 
     /**
@@ -456,8 +503,12 @@ final class Telescope
     public function propagation(?string $spanId = null): ?array
     {
         $batch = $this->current();
+        if ($batch === null) {
+            return null;
+        }
+        $batch->propagated = true;
 
-        return $batch ? ['traceId' => $batch->traceId, 'parentSpanId' => $spanId ?? $batch->currentSpan()] : null;
+        return ['traceId' => $batch->traceId, 'parentSpanId' => $spanId ?? $batch->currentSpan()];
     }
 
     // ── delivery ────────────────────────────────────────────────────────────
@@ -465,11 +516,13 @@ final class Telescope
     /** Send queued batches now. Never throws. */
     public function flush(): void
     {
-        if ($this->outbox === [] || $this->sending) {
+        if (($this->outbox === [] && $this->ignoredTraces === []) || $this->sending) {
             return;
         }
         $batches = $this->outbox;
+        $ignoredTraces = array_values(array_unique($this->ignoredTraces));
         $this->outbox = [];
+        $this->ignoredTraces = [];
         $this->sending = true;
         try {
             $payload = [
@@ -478,6 +531,7 @@ final class Telescope
                 'release' => $this->options['release'],
                 'sdk' => ['name' => 'nexus-php', 'version' => self::VERSION],
                 'batches' => $batches,
+                'ignoredTraces' => $ignoredTraces ?: null,
             ];
             $payload = array_filter($payload, static fn ($v) => $v !== null);
             $response = $this->dispatcher->dispatch('POST', '/partner/telescope', $payload);

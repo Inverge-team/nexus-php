@@ -31,6 +31,17 @@ final class Batch
     public int $dropped = 0;
     public bool $failed = false;
 
+    /** Whether this work handed its trace on (a queued job, an outgoing call). */
+    public bool $propagated = false;
+
+    /**
+     * Finished units of work that ran inside this request (sync jobs…), held
+     * until the request's own status is known so an ignored one drops them too.
+     *
+     * @var list<array<string, mixed>>
+     */
+    public array $held = [];
+
     /** @param array<string, mixed> $content */
     public function __construct(
         public readonly string $id,
